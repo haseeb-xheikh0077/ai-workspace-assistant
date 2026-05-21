@@ -1,7 +1,13 @@
 <template>
   <div class="chat-interface">
     <header class="chat-header">
-      <h2>AI Workspace Assistant</h2>
+      <h2>Haseeb's AI Workspace Assistant</h2>
+      <p v-if="chatStore.appConfig" class="model-hint">
+        Model: {{ chatStore.appConfig.model }}
+        <span v-if="!chatStore.appConfig.api_key_configured" class="warn">
+          · API key not configured
+        </span>
+      </p>
       <p v-if="chatStore.sessionId" class="session-hint">
         Session active
       </p>
@@ -17,7 +23,15 @@
         :key="msg.id"
         :class="['message', msg.role]"
       >
-        <div class="message-content">{{ msg.content }}</div>
+        <div class="message-content">
+          {{ msg.content }}
+          <span
+            v-if="msg.role === 'assistant' && msg.tokensUsed"
+            class="token-badge"
+          >
+            {{ msg.tokensUsed }} tokens
+          </span>
+        </div>
       </div>
       <div v-if="chatStore.loading" class="message assistant">
         <div class="message-content loading">Thinking...</div>
@@ -40,10 +54,14 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, onMounted } from 'vue'
 import { useChatStore } from '../stores/chatStore'
 
 const chatStore = useChatStore()
+
+onMounted(() => {
+  chatStore.loadConfig()
+})
 const userMessage = ref('')
 const messagesEl = ref(null)
 
@@ -88,10 +106,27 @@ const handleSend = async () => {
   color: var(--text-h);
 }
 
-.session-hint {
+.model-hint {
   margin: 6px 0 0;
   font-size: 0.85rem;
   color: var(--text);
+}
+
+.model-hint .warn {
+  color: #b45309;
+}
+
+.session-hint {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.token-badge {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  opacity: 0.65;
 }
 
 .error-banner {

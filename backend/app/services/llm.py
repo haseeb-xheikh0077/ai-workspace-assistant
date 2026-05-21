@@ -1,8 +1,18 @@
+import logging
 from typing import Optional
 
-from openai import APIConnectionError, APIStatusError, AsyncOpenAI, AuthenticationError, RateLimitError
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AsyncOpenAI,
+    AuthenticationError,
+    RateLimitError,
+)
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class LLMServiceError(Exception):
@@ -23,8 +33,12 @@ class LLMService:
                 "OPENAI_API_KEY is missing. Set it in backend/.env",
                 status_code=503,
             )
-        self.client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        self.client = AsyncOpenAI(
+            api_key=settings.OPENAI_API_KEY,
+            timeout=settings.OPENAI_TIMEOUT_SECONDS,
+        )
         self.model = settings.OPENAI_MODEL
+        self.system_prompt = settings.SYSTEM_PROMPT.strip()
 
     async def generate_response(
         self,
@@ -32,7 +46,7 @@ class LLMService:
         history: Optional[list[dict]] = None,
     ) -> tuple[str, int]:
         messages: list[dict] = [
-            {"role": "system", "content": "You are a helpful AI assistant."},
+            {"role": "system", "content": self.system_prompt},
         ]
 
         if history:
@@ -40,12 +54,18 @@ class LLMService:
 
         messages.append({"role": "user", "content": message})
 
+        logger.info(
+            "OpenAI request model=%s history_turns=%s",
+            self.model,
+            len(history) if history else 0,
+        )
+
         try:
             response = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=2000,
-                temperature=0.7,
+                max_tokens=settings.OPENAI_MAX_TOKENS,
+                temperature=settings.OPENAI_TEMPERATURE,
             )
         except AuthenticationError as e:
             raise LLMServiceError(
@@ -56,6 +76,12 @@ class LLMService:
             raise LLMServiceError(
                 "OpenAI quota exceeded. Add billing or credits at platform.openai.com",
                 status_code=429,
+            ) from e
+        except APITimeoutError as e:
+            raise LLMServiceError(
+                f"OpenAI request timed out after {settings.OPENAI_TIMEOUT_SECONDS}s. "
+                "Try again or increase OPENAI_TIMEOUT_SECONDS in backend/.env",
+                status_code=504,
             ) from e
         except APIConnectionError as e:
             raise LLMServiceError(
@@ -75,4 +101,5 @@ class LLMService:
 
         content = response.choices[0].message.content or ""
         tokens = response.usage.total_tokens if response.usage else 0
+        logger.info("OpenAI response tokens=%s", tokens)
         return content, tokens

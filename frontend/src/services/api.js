@@ -28,6 +28,10 @@ export const chatAPI = {
   healthCheck() {
     return request('/api/health')
   },
+
+  getConfig() {
+    return request('/api/config')
+  },
 }
 
 export default chatAPI
