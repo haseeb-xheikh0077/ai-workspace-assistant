@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, HTTPException
@@ -6,8 +7,18 @@ from app.models.chat import ChatRequest, ChatResponse
 from app.services.llm import LLMService, LLMServiceError
 from app.services.session_store import append_message, get_history
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
-llm_service = LLMService()
+
+_llm_service: LLMService | None = None
+
+
+def get_llm_service() -> LLMService:
+    """Create LLM client on first use so /health works without an API key."""
+    global _llm_service
+    if _llm_service is None:
+        _llm_service = LLMService()
+    return _llm_service
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -25,13 +36,15 @@ async def chat(request: ChatRequest) -> ChatResponse:
     history = get_history(session_id)
 
     try:
-        reply, tokens_used = await llm_service.generate_response(
+        reply, tokens_used = await get_llm_service().generate_response(
             message=request.message,
             history=history,
         )
     except LLMServiceError as e:
+        logger.warning("Chat failed session=%s: %s", session_id, e.message)
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except Exception as e:
+        logger.exception("Unexpected chat error session=%s", session_id)
         raise HTTPException(
             status_code=500,
             detail=f"Unexpected error: {type(e).__name__}: {e}",
@@ -39,6 +52,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
 
     append_message(session_id, "user", request.message)
     append_message(session_id, "assistant", reply)
+    logger.info("Chat ok session=%s tokens=%s", session_id, tokens_used)
 
     return ChatResponse(
         session_id=session_id,
