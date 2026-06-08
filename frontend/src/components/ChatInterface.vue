@@ -24,7 +24,7 @@
         :class="['message', msg.role]"
       >
         <div class="message-content">
-          {{ msg.content }}
+          {{ msg.content }}<span v-if="msg.streaming" class="cursor">▋</span>
           <span
             v-if="msg.role === 'assistant' && msg.tokensUsed"
             class="token-badge"
@@ -32,9 +32,6 @@
             {{ msg.tokensUsed }} tokens
           </span>
         </div>
-      </div>
-      <div v-if="chatStore.loading" class="message assistant">
-        <div class="message-content loading">Thinking...</div>
       </div>
     </div>
 
@@ -47,7 +44,7 @@
         @keydown.enter.exact.prevent="handleSend"
       />
       <button type="submit" :disabled="chatStore.loading || !userMessage.trim()">
-        {{ chatStore.loading ? 'Sending...' : 'Send' }}
+        {{ chatStore.streaming ? 'Streaming...' : chatStore.loading ? 'Sending...' : 'Send' }}
       </button>
     </form>
   </div>
@@ -74,6 +71,11 @@ const scrollToBottom = async () => {
 
 watch(
   () => chatStore.messages.length,
+  () => scrollToBottom(),
+)
+
+watch(
+  () => chatStore.messages.map((m) => m.content).join(''),
   () => scrollToBottom(),
 )
 
@@ -178,9 +180,17 @@ const handleSend = async () => {
   border: 1px solid var(--accent-border);
 }
 
-.message-content.loading {
-  opacity: 0.7;
-  font-style: italic;
+.cursor {
+  display: inline-block;
+  margin-left: 2px;
+  animation: blink 1s step-end infinite;
+  opacity: 0.8;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 .chat-input-area {
