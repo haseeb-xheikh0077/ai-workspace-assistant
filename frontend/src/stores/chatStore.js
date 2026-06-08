@@ -6,17 +6,21 @@ export const useChatStore = defineStore('chat', () => {
   const messages = ref([])
   const sessionId = ref(null)
   const loading = ref(false)
+  const streaming = ref(false)
   const error = ref(null)
   const appConfig = ref(null)
 
   const addMessage = (role, content, meta = {}) => {
-    messages.value.push({
+    const msg = {
       id: Date.now() + Math.random(),
       role,
       content,
       sources: meta.sources ?? null,
       tokensUsed: meta.tokensUsed ?? null,
-    })
+      streaming: meta.streaming ?? false,
+    }
+    messages.value.push(msg)
+    return msg
   }
 
   const loadConfig = async () => {
@@ -33,20 +37,36 @@ export const useChatStore = defineStore('chat', () => {
 
     addMessage('user', text)
     loading.value = true
+    streaming.value = true
     error.value = null
 
+    const assistantMsg = addMessage('assistant', '', { streaming: true })
+
     try {
-      const data = await chatAPI.sendMessage(sessionId.value, text)
-      sessionId.value = data.session_id
-      addMessage('assistant', data.message, {
-        sources: data.sources,
-        tokensUsed: data.tokens_used,
+      await chatAPI.sendMessageStream(sessionId.value, text, {
+        onSession: (id) => {
+          sessionId.value = id
+        },
+        onToken: (token) => {
+          assistantMsg.content += token
+        },
+        onDone: (tokensUsed) => {
+          assistantMsg.streaming = false
+          assistantMsg.tokensUsed = tokensUsed
+        },
+        onError: (err) => {
+          throw err
+        },
       })
     } catch (err) {
       error.value = err.message || 'Failed to send message'
-      addMessage('assistant', 'Sorry, something went wrong. Please try again.')
+      assistantMsg.content =
+        assistantMsg.content ||
+        'Sorry, something went wrong. Please try again.'
+      assistantMsg.streaming = false
     } finally {
       loading.value = false
+      streaming.value = false
     }
   }
 
@@ -60,6 +80,7 @@ export const useChatStore = defineStore('chat', () => {
     messages,
     sessionId,
     loading,
+    streaming,
     error,
     appConfig,
     loadConfig,
