@@ -30,9 +30,6 @@ def _sse(payload: dict) -> str:
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     """Non-streaming chat (fallback). Prefer /api/chat/stream for the UI."""
-    if not request.message.strip():
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
-
     if request.use_rag:
         raise HTTPException(
             status_code=501,
@@ -71,9 +68,6 @@ async def chat(request: ChatRequest) -> ChatResponse:
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     """Stream assistant reply as Server-Sent Events (SSE)."""
-    if not request.message.strip():
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
-
     if request.use_rag:
         raise HTTPException(
             status_code=501,

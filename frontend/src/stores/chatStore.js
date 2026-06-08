@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { chatAPI } from '../services/api'
+import { validateMessage } from '../utils/validation'
 
 export const useChatStore = defineStore('chat', () => {
   const messages = ref([])
@@ -8,6 +9,7 @@ export const useChatStore = defineStore('chat', () => {
   const loading = ref(false)
   const streaming = ref(false)
   const error = ref(null)
+  const canRetry = ref(false)
   const appConfig = ref(null)
 
   const addMessage = (role, content, meta = {}) => {
@@ -18,6 +20,7 @@ export const useChatStore = defineStore('chat', () => {
       sources: meta.sources ?? null,
       tokensUsed: meta.tokensUsed ?? null,
       streaming: meta.streaming ?? false,
+      failed: meta.failed ?? false,
     }
     messages.value.push(msg)
     return msg
@@ -31,14 +34,11 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  const sendMessage = async (userMessage) => {
-    const text = userMessage.trim()
-    if (!text || loading.value) return
-
-    addMessage('user', text)
+  const streamAssistantReply = async (text) => {
     loading.value = true
     streaming.value = true
     error.value = null
+    canRetry.value = false
 
     const assistantMsg = addMessage('assistant', '', { streaming: true })
 
@@ -60,13 +60,53 @@ export const useChatStore = defineStore('chat', () => {
       })
     } catch (err) {
       error.value = err.message || 'Failed to send message'
+      canRetry.value = true
+      assistantMsg.failed = true
+      assistantMsg.streaming = false
       assistantMsg.content =
         assistantMsg.content ||
         'Sorry, something went wrong. Please try again.'
-      assistantMsg.streaming = false
+      throw err
     } finally {
       loading.value = false
       streaming.value = false
+    }
+  }
+
+  const sendMessage = async (userMessage) => {
+    const validation = validateMessage(userMessage)
+    if (!validation.ok) {
+      error.value = validation.error
+      canRetry.value = false
+      return
+    }
+
+    if (loading.value) return
+
+    addMessage('user', validation.text)
+
+    try {
+      await streamAssistantReply(validation.text)
+    } catch {
+      // error state already set in streamAssistantReply
+    }
+  }
+
+  const retryLastMessage = async () => {
+    if (loading.value || !canRetry.value) return
+
+    const last = messages.value[messages.value.length - 1]
+    if (!last || last.role !== 'assistant' || !last.failed) return
+
+    const lastUser = [...messages.value].reverse().find((m) => m.role === 'user')
+    if (!lastUser) return
+
+    messages.value.pop()
+
+    try {
+      await streamAssistantReply(lastUser.content)
+    } catch {
+      // error state already set in streamAssistantReply
     }
   }
 
@@ -75,10 +115,12 @@ export const useChatStore = defineStore('chat', () => {
     messages.value = []
     sessionId.value = null
     error.value = null
+    canRetry.value = false
   }
 
   const dismissError = () => {
     error.value = null
+    canRetry.value = false
   }
 
   return {
@@ -87,9 +129,11 @@ export const useChatStore = defineStore('chat', () => {
     loading,
     streaming,
     error,
+    canRetry,
     appConfig,
     loadConfig,
     sendMessage,
+    retryLastMessage,
     clearMessages,
     dismissError,
   }
