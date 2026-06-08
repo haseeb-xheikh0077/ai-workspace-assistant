@@ -71,8 +71,13 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const clearMessages = () => {
+    if (loading.value) return
     messages.value = []
     sessionId.value = null
+    error.value = null
+  }
+
+  const dismissError = () => {
     error.value = null
   }
 
@@ -86,5 +91,6 @@ export const useChatStore = defineStore('chat', () => {
     loadConfig,
     sendMessage,
     clearMessages,
+    dismissError,
   }
 })
