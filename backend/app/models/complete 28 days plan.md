@@ -8,7 +8,7 @@ Prompt engineering + config: SYSTEM_PROMPT, temperature/max_tokens/timeout, logg
 Stream OpenAI replies token-by-token (SSE) so the UI shows text as it’s generated.
 4 ✅
 Polish chat UX: auto-scroll, empty state, clear chat, loading/error states, mobile-friendly layout.
-5
+5 ✅
 Harden chat: input validation edge cases, retry on failure, document env/setup in README.
 Week 2 — Structured outputs (Days 6–10)
 Day	One-liner

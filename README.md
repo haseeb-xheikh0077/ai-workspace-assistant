@@ -36,6 +36,7 @@ A full-stack AI chat application built day-by-day over a 28-day learning roadmap
 | Configurable system prompt, model, temperature | Done |
 | SSE streaming (token-by-token replies) | Done |
 | UX polish: empty state, clear chat, mobile layout | Done |
+| Input validation + retry on failure | Done |
 | PDF upload / RAG | Not yet (Week 3) |
 | PostgreSQL persistence | Not yet (Week 4) |
 | Agents / LangGraph | Not yet (Week 5) |
@@ -248,9 +249,16 @@ ai-workspace-assistant/
         ├── components/
         │   └── ChatInterface.vue      # Main chat UI
         ├── services/
-        │   └── api.js                 # fetch + SSE client
-        └── stores/
-            └── chatStore.js           # Pinia state (messages, session)
+        │   └── api.js                 # fetch + SSE client + auto-retry
+        ├── stores/
+        │   └── chatStore.js           # Pinia state (messages, session)
+        └── utils/
+            └── validation.js          # Message length / empty checks
+```
+
+```
+backend/tests/
+└── test_chat_validation.py    # Pydantic ChatRequest edge cases
 ```
 
 ---
@@ -283,6 +291,33 @@ Browser (ChatInterface)
 ### Non-streaming fallback
 
 `POST /api/chat` still exists and returns one JSON response. The UI uses streaming by default; use the non-streaming endpoint for curl, tests, or debugging.
+
+### Validation and retry (Day 5)
+
+**Backend** (`ChatRequest` in `models/chat.py`):
+
+- Trims message whitespace; rejects blank or whitespace-only input (422).
+- Enforces max length 10,000 characters.
+- Validates `session_id` as a UUID when provided.
+
+**Frontend** (`utils/validation.js`):
+
+- Same rules before send; shows inline error in the banner.
+- Character counter under the textarea (warns at 90% of limit).
+
+**Retry**:
+
+- `api.js` auto-retries up to 2 times on transient errors (network, timeout, 502/504/429).
+- Failed assistant replies show a **Retry** button in the error banner.
+- Retry re-streams the last user message without duplicating it.
+
+**Run validation tests:**
+
+```bash
+cd backend
+source venv/bin/activate
+pytest tests/test_chat_validation.py -v
+```
 
 ---
 
@@ -433,7 +468,9 @@ The full day-by-day plan lives in:
 | 2 | Done | Prompt engineering, config, logging |
 | 3 | Done | SSE streaming |
 | 4 | Done | UX polish (empty state, clear chat, mobile) |
-| 5 | **Next** | Harden chat: validation, retry, README (this file) |
+| 5 | Done | Harden chat: validation, retry, README (this file) |
+
+**Week 1 complete.** Next up: **Day 6** — OpenAI function/tool calling.
 
 ### Later weeks (not started)
 

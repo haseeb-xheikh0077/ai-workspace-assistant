@@ -26,14 +26,25 @@
 
     <div v-if="chatStore.error" class="error-banner" role="alert">
       <span>{{ chatStore.error }}</span>
-      <button
-        type="button"
-        class="error-dismiss"
-        aria-label="Dismiss error"
-        @click="chatStore.dismissError()"
-      >
-        ×
-      </button>
+      <div class="error-actions">
+        <button
+          v-if="chatStore.canRetry"
+          type="button"
+          class="retry-btn"
+          :disabled="chatStore.loading"
+          @click="chatStore.retryLastMessage()"
+        >
+          Retry
+        </button>
+        <button
+          type="button"
+          class="error-dismiss"
+          aria-label="Dismiss error"
+          @click="chatStore.dismissError()"
+        >
+          ×
+        </button>
+      </div>
     </div>
 
     <div class="chat-messages" ref="messagesEl" @scroll="onMessagesScroll">
@@ -82,14 +93,26 @@
     </div>
 
     <form class="chat-input-area" @submit.prevent="handleSend">
-      <textarea
-        v-model="userMessage"
-        placeholder="Ask anything..."
-        rows="2"
-        :disabled="chatStore.loading"
-        @keydown.enter.exact.prevent="handleSend"
-      />
-      <button type="submit" :disabled="chatStore.loading || !userMessage.trim()">
+      <div class="input-wrap">
+        <textarea
+          v-model="userMessage"
+          placeholder="Ask anything..."
+          rows="2"
+          :maxlength="MAX_MESSAGE_LENGTH"
+          :disabled="chatStore.loading"
+          @keydown.enter.exact.prevent="handleSend"
+        />
+        <p
+          class="char-count"
+          :class="{ warn: userMessage.length >= MAX_MESSAGE_LENGTH * 0.9 }"
+        >
+          {{ userMessage.length }} / {{ MAX_MESSAGE_LENGTH }}
+        </p>
+      </div>
+      <button
+        type="submit"
+        :disabled="chatStore.loading || !userMessage.trim() || userMessage.length > MAX_MESSAGE_LENGTH"
+      >
         {{ chatStore.streaming ? 'Streaming...' : chatStore.loading ? 'Sending...' : 'Send' }}
       </button>
     </form>
@@ -99,6 +122,7 @@
 <script setup>
 import { ref, watch, nextTick, onMounted } from 'vue'
 import { useChatStore } from '../stores/chatStore'
+import { MAX_MESSAGE_LENGTH } from '../utils/validation'
 
 const chatStore = useChatStore()
 
@@ -247,6 +271,29 @@ const handleClear = () => {
   background: #fee2e2;
   color: #991b1b;
   font-size: 0.9rem;
+}
+
+.error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.retry-btn {
+  padding: 4px 10px;
+  background: #991b1b;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.retry-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .error-dismiss {
@@ -421,8 +468,29 @@ const handleClear = () => {
   background: var(--bg);
 }
 
-textarea {
+.input-wrap {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.char-count {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text);
+  text-align: right;
+  opacity: 0.7;
+}
+
+.char-count.warn {
+  color: #b45309;
+  opacity: 1;
+}
+
+textarea {
+  width: 100%;
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--border);
